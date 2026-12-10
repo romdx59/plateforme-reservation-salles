@@ -94,3 +94,5 @@ Les contrôles sont aussi lancés en local avant chaque push :
 ```bash
 npm test
 ```
+
+GitHub Actions les relance automatiquement (`.github/workflows/ci.yml`) à chaque Pull Request vers `main` et à chaque push sur `main`, avec Node.js 20, 22 et 24 : vérification de la syntaxe de tous les fichiers JavaScript, puis `npm test`. Une PR dont les contrôles échouent ne doit pas être fusionnée.
