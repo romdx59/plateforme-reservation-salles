@@ -232,75 +232,7 @@ La PR #5 a été fusionnée par Romain sans revue humaine. Seule la revue automa
 
 ## Mission 4 – Automatisation des contrôles
 
-**Mise en place :** PR [#7](https://github.com/romdx59/plateforme-reservation-salles/pull/7), fusionnée en [`8056f94`](https://github.com/romdx59/plateforme-reservation-salles/commit/8056f94) · **Workflow :** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) · **Historique des exécutions :** [onglet Actions](https://github.com/romdx59/plateforme-reservation-salles/actions/workflows/ci.yml)
-
-### Contrôles retenus
-
-L'application est en Node.js et **n'a aucune dépendance externe**. Les contrôles n'utilisent donc que ce que fournit Node, sans outil supplémentaire à installer ni à maintenir.
-
-| Étape du workflow | Commande | Ce qui est vérifié | Pourquoi ce contrôle |
-|---|---|---|---|
-| Syntaxe | `npm run check` ([`scripts/verifier.js`](scripts/verifier.js)) | `node --check` sur **tous** les fichiers `.js` du dépôt | Les fichiers de `public/` (`app.js`, `recherche.js`, `reservations.js`) ne sont chargés par aucun test : une erreur de syntaxe y casserait l'interface sans être détectée autrement. |
-| Cohérence des données | `npm run check` | `data/*.json` est un JSON valide, identifiants uniques, capacités entières positives, chaque réservation valide (salle existante, date réelle, heures, e-mail), **aucune réservation en chevauchement** | L'API écrit dans `data/reservations.json` : un fichier abîmé ou une réservation de test commitée par erreur casserait l'application. Le script réutilise les règles de `src/reservations.js` et `src/disponibilites.js` au lieu d'en écrire d'autres. |
-| Tests automatisés | `npm test` | 73 tests `node:test` : règles métier de la recherche et des réservations, routes HTTP, comparaison avec un calcul de référence | Détecter les régressions sur les règles métier, au cœur du sujet. |
-| Versions de Node | matrice `20` et `22` | Les contrôles sont exécutés sur les deux versions | Le `package.json` annonce `"node": ">=20"` : on vérifie la version minimale et une version plus récente. |
-
-La syntaxe est vérifiée **avant** de charger le code : une erreur de syntaxe produit un message clair (« Syntaxe invalide dans src/disponibilites.js ») au lieu d'un plantage du script.
-
-**Contrôles écartés :**
-- **ESLint** ajouterait une dépendance et une configuration à maintenir, pour un gain limité sur un projet de cette taille.
-- **Une mesure de couverture** n'est pas fiable sur la partie navigateur, qui n'est pas testée automatiquement.
-
-### Déclenchement
-
-```yaml
-on:
-  push:
-    branches: ["**"]
-  pull_request:
-    branches: [main]
-  workflow_dispatch:
-```
-
-- **À chaque push, sur toutes les branches :** le développeur est prévenu dès qu'il pousse, avant même d'ouvrir une Pull Request.
-- **À chaque Pull Request vers `main` :** le résultat s'affiche dans la PR, à côté du bouton de fusion. C'est ce résultat que la protection de `main` exige (mission 5).
-- **Manuellement** (`workflow_dispatch`) : depuis l'onglet Actions, pour relancer les contrôles sans nouveau commit.
-
-`permissions: contents: read` limite les droits du workflow à la lecture du code. `concurrency` annule un run devenu inutile quand un nouveau commit est poussé sur la même branche.
-
-Les mêmes commandes sont lancées en local avant chaque push (`npm run check` puis `npm test`), comme le prévoient `CONTRIBUTING.md` et le modèle de PR.
-
-### Démonstration : anomalie détectée, échec, puis retour à un état valide
-
-La démonstration a été faite sur une branche dédiée, `demo/anomalie-ci`, avec la PR [#9](https://github.com/romdx59/plateforme-reservation-salles/pull/9).
-
-| Étape | Commit | Résultat de la CI |
-|---|---|---|
-| 1. Anomalie volontaire : dans `creneauxSeChevauchent`, `<` remplacé par `<=` (deux créneaux qui se touchent sont alors considérés en conflit) | [`43fe415`](https://github.com/romdx59/plateforme-reservation-salles/commit/43fe415) | ❌ **Échec** : _[lien du run à compléter](https://github.com/romdx59/plateforme-reservation-salles/actions)_ |
-| 2. Correction : retour à `<` | [`16a2c48`](https://github.com/romdx59/plateforme-reservation-salles/commit/16a2c48) | ✅ **Succès** : _[lien du run à compléter](https://github.com/romdx59/plateforme-reservation-salles/actions)_ |
-
-**Déclenchement automatique :** les deux runs ont été lancés par le simple `git push`, sans action manuelle.
-
-**Détection de l'anomalie :** `npm run check` passe (la syntaxe et les données sont correctes), mais `npm test` signale **6 tests en échec sur 73** :
-
-- `creneauxSeChevauchent autorise deux créneaux qui se touchent`
-- `une salle libérée juste avant le créneau est disponible`
-- `une heure de début seule cherche jusqu'à la fin de la journée`
-- `une heure de fin seule cherche depuis le début de la journée`
-- `la recherche donne le même résultat qu'un calcul minute par minute, quels que soient les filtres renseignés`
-- `accepte un créneau qui commence à la fin d'un autre` (tests de la gestion des réservations)
-
-Comme la gestion des réservations réutilise la règle de chevauchement de la recherche, une seule ligne modifiée casse **les deux évolutions**, et les tests des deux côtés le détectent.
-
-**Échec du processus :** l'étape « Lancer les tests » se termine avec un code d'erreur, le run est marqué en échec sous Node 20 et Node 22, et la PR #9 affiche une croix rouge à côté du bouton de fusion.
-
-**Retour à un état valide :** après le commit de correction, un nouveau run se lance automatiquement et réussit (73 tests sur 73). La PR #9 a ensuite été fermée sans fusion : elle ne servait qu'à la démonstration et n'apportait aucune modification à intégrer. _(à confirmer une fois la PR fermée)_
-
-### Limites
-
-- La CI **signale** un échec, mais ne **bloque** pas la fusion à elle seule : c'est la protection de `main` qui rend le succès obligatoire (mission 5).
-- Le comportement de l'interface (actualisation de la recherche à la saisie, formulaires de réservation) n'est pas testé automatiquement : il faudrait un outil de test de navigateur (Playwright, par exemple).
-- Les tests vérifient les règles telles qu'elles ont été décidées. Une règle mal choisie passe la CI, comme la capacité « exacte » corrigée lors de la revue de la PR #3.
+_À compléter (workflow GitHub Actions, run en échec, run réussi)._
 
 ## Mission 5 – Sécurisation du processus
 
