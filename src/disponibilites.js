@@ -89,7 +89,7 @@ function validerRecherche(criteres) {
 }
 
 function creneauxSeChevauchent(debutA, finA, debutB, finB) {
-  return debutA < finB && debutB < finA;
+  return debutA <= finB && debutB <= finA;
 }
 
 function reservationBloque(reservation, roomId, date, debut, fin) {
